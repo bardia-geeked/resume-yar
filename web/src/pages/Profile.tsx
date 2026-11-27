@@ -4,6 +4,7 @@ import Layout from "@/components/Layout";
 import { Empty, ErrorBox, LlmNotice, PageLoading, StatusBox } from "@/components/Status";
 import { ApiError, api, clearToken, getLlmSettings, getToken } from "@/lib/api";
 import { postSse } from "@/lib/sse";
+import { formatDateTime } from "@/lib/utils";
 
 type Skill = { name: string; evidence_ids: string[]; note?: string | null };
 type Evidence = {
@@ -27,8 +28,8 @@ type ProfileData = {
   question_count: number;
 };
 type ChatMsg = { role: string; content: string };
-type RunStep = { node: string; message: string };
-type Run = { id: number; kind: string; status: string; steps: RunStep[] };
+type RunStep = { node: string; message: string; created_at?: string | null };
+type Run = { id: number; kind: string; status: string; created_at?: string | null; steps: RunStep[] };
 
 const KIND_FA: Record<string, string> = {
   project: "پروژه",
@@ -242,12 +243,26 @@ export default function Profile() {
         {runs.length === 0 && <Empty>هنوز اجرایی ثبت نشده.</Empty>}
         {runs.map((run) => (
           <div key={run.id} className="text-sm border-t border-stone-100 pt-3">
-            <p className="font-medium">
-              {run.kind} — {run.status}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-medium">
+                {run.kind} — {run.status}
+              </p>
+              {run.created_at && (
+                <time dateTime={run.created_at} className="text-xs text-stone-400">
+                  {formatDateTime(run.created_at)}
+                </time>
+              )}
+            </div>
             <ul className="mt-1 space-y-1 text-stone-600">
               {run.steps.map((s, i) => (
-                <li key={i}>{s.message}</li>
+                <li key={i} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{s.message}</span>
+                  {s.created_at && (
+                    <time dateTime={s.created_at} className="text-xs text-stone-400">
+                      {formatDateTime(s.created_at)}
+                    </time>
+                  )}
+                </li>
               ))}
             </ul>
           </div>

@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
@@ -13,6 +15,14 @@ from app.services.agent_run import run_agent
 from app.services.tools import load_profile
 
 router = APIRouter(prefix="/api/profile", tags=["profile"])
+
+
+def _iso_utc(dt: datetime | None) -> str | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.isoformat()
 
 
 def _work_with_profile(user_id: int, inner):
@@ -48,8 +58,8 @@ def list_runs(user: User = Depends(get_current_user), db: Session = Depends(get_
                 "kind": run.kind,
                 "status": run.status,
                 "error": run.error,
-                "created_at": run.created_at.isoformat() if run.created_at else None,
-                "steps": [{"node": s.node, "message": s.message, "created_at": s.created_at.isoformat() if s.created_at else None} for s in steps],
+                "created_at": _iso_utc(run.created_at),
+                "steps": [{"node": s.node, "message": s.message, "created_at": _iso_utc(s.created_at)} for s in steps],
             }
         )
     return out

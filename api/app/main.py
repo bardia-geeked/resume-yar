@@ -7,9 +7,9 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.database import ensure_schema
-from app.models import AgentRun, AgentStep, EvidenceProfileRow, JobAd, User  # noqa: F401
+from app.models import AgentRun, AgentStep, EvidenceProfileRow, JobAd, User, UserLlmSettings  # noqa: F401
 from app.models.usage import UsageEvent  # noqa: F401
-from app.routers import auth, health, jobs, pdf, profile
+from app.routers import auth, health, jobs, pdf, profile, settings as settings_router
 
 
 @asynccontextmanager
@@ -38,3 +38,4 @@ app.include_router(auth.router)
 app.include_router(pdf.router)
 app.include_router(profile.router)
 app.include_router(jobs.router)
+app.include_router(settings_router.router)

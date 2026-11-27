@@ -1,8 +1,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Layout from "@/components/Layout";
-import { Empty, ErrorBox, PageLoading, StatusBox } from "@/components/Status";
-import { ApiError, api, clearToken, getToken } from "@/lib/api";
+import { Empty, ErrorBox, LlmNotice, PageLoading, StatusBox } from "@/components/Status";
+import { ApiError, api, clearToken, getLlmSettings, getToken } from "@/lib/api";
 import { postSse } from "@/lib/sse";
 
 type Skill = { name: string; evidence_ids: string[]; note?: string | null };
@@ -48,6 +48,7 @@ export default function Profile() {
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [chat, setChat] = useState<ChatMsg[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
+  const [llmConfigured, setLlmConfigured] = useState<boolean | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -56,14 +57,16 @@ export default function Profile() {
   const [answer, setAnswer] = useState("");
 
   async function refresh() {
-    const [p, c, r] = await Promise.all([
+    const [p, c, r, l] = await Promise.all([
       api<ProfileData>("/api/profile"),
       api<ChatMsg[]>("/api/profile/interview"),
       api<Run[]>("/api/profile/runs"),
+      getLlmSettings(),
     ]);
     setProfile(p);
     setChat(c);
     setRuns(r);
+    setLlmConfigured(l.configured);
   }
 
   useEffect(() => {
@@ -139,6 +142,7 @@ export default function Profile() {
       <p className="text-sm text-stone-500 mb-6">فقط مهارت‌هایی ثبت می‌شوند که مدرک داشته باشند.</p>
       <ErrorBox message={error} />
       <StatusBox message={status} />
+      <LlmNotice configured={llmConfigured} />
 
       <div className="grid gap-4 md:grid-cols-2 mb-6">
         <form onSubmit={onPdf} className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3">

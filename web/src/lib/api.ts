@@ -51,7 +51,32 @@ export type Usage = {
   rate_limit_per_hour: number;
 };
 
-export type User = { id: number; email: string; usage?: Usage };
+export type LlmSettings = {
+  configured: boolean;
+  source: "user" | "server" | "unconfigured";
+  has_api_key: boolean;
+  api_key_masked?: string | null;
+  base_url: string;
+  model: string;
+  model_strong: string;
+  using_user_settings: boolean;
+};
+
+export type LlmSettingsUpdate = {
+  api_key?: string;
+  base_url?: string;
+  model?: string;
+  model_strong?: string;
+  clear_api_key?: boolean;
+};
+
+export type LlmSettingsTest = {
+  api_key?: string;
+  base_url?: string;
+  model?: string;
+};
+
+export type User = { id: number; email: string; usage?: Usage; llm?: LlmSettings };
 
 export function signup(email: string, password: string) {
   return api<TokenResponse>("/api/auth/signup", {
@@ -69,6 +94,30 @@ export function login(email: string, password: string) {
 
 export function me() {
   return api<User>("/api/auth/me");
+}
+
+export function getLlmSettings() {
+  return api<LlmSettings>("/api/settings/llm");
+}
+
+export function updateLlmSettings(body: LlmSettingsUpdate) {
+  return api<LlmSettings>("/api/settings/llm", {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export function resetLlmSettings() {
+  return api<LlmSettings>("/api/settings/llm", {
+    method: "DELETE",
+  });
+}
+
+export function testLlmSettings(body?: LlmSettingsTest) {
+  return api<{ ok: boolean; model: string; message: string }>("/api/settings/llm/test", {
+    method: "POST",
+    body: JSON.stringify(body || {}),
+  });
 }
 
 export async function downloadSamplePdf() {

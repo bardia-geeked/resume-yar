@@ -1,8 +1,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Layout from "@/components/Layout";
-import { Empty, ErrorBox, StatusBox } from "@/components/Status";
-import { ApiError, api, clearToken, downloadResumePdf, getToken } from "@/lib/api";
+import { Empty, ErrorBox, LlmNotice, StatusBox } from "@/components/Status";
+import { ApiError, api, clearToken, downloadResumePdf, getLlmSettings, getToken } from "@/lib/api";
 import { postSse } from "@/lib/sse";
 
 type Analysis = {
@@ -63,14 +63,16 @@ export default function Job() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [llmConfigured, setLlmConfigured] = useState<boolean | undefined>(undefined);
   const [job, setJob] = useState<JobDetail | null>(null);
   const [jobs, setJobs] = useState<JobListItem[]>([]);
   const [feedback, setFeedback] = useState("");
   const [chat, setChat] = useState<{ role: string; content: string }[]>([]);
 
   async function loadList() {
-    const list = await api<JobListItem[]>("/api/jobs");
+    const [list, llm] = await Promise.all([api<JobListItem[]>("/api/jobs"), getLlmSettings()]);
     setJobs(list);
+    setLlmConfigured(llm.configured);
     if (list[0] && !job) {
       const detail = await api<JobDetail>(`/api/jobs/${list[0].id}`);
       setJob(detail);
@@ -194,6 +196,7 @@ export default function Job() {
       <p className="text-sm text-stone-500 mb-6">متن یک آگهی را بچسبانید. عامل آن را با شواهد شما مقایسه می‌کند.</p>
       <ErrorBox message={error} />
       <StatusBox message={status} />
+      <LlmNotice configured={llmConfigured} />
 
       <form onSubmit={onSubmit} className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3 mb-6">
         <textarea

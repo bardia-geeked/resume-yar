@@ -25,6 +25,9 @@ export default function Layout({ children }: { children: ReactNode }) {
             <Link to="/job" className="text-stone-600 hover:text-stone-900">
               آگهی شغلی
             </Link>
+            <Link to="/settings" className="text-stone-600 hover:text-stone-900">
+              تنظیمات مدل
+            </Link>
             <button onClick={logout} className="text-stone-500 hover:text-stone-900">
               خروج
             </button>

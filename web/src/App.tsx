@@ -4,6 +4,7 @@ import Home from "@/pages/Home";
 import Job from "@/pages/Job";
 import Login from "@/pages/Login";
 import Profile from "@/pages/Profile";
+import Settings from "@/pages/Settings";
 import Signup from "@/pages/Signup";
 
 function Private({ children }: { children: JSX.Element }) {
@@ -40,6 +41,14 @@ export default function App() {
         element={
           <Private>
             <Job />
+          </Private>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <Private>
+            <Settings />
           </Private>
         }
       />

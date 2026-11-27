@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: Vazirmatn;
+        src: url("file://{{ font_path }}");
+      }
+      body {
+        font-family: Vazirmatn, sans-serif;
+        direction: rtl;
+        text-align: right;
+        color: #1a1a1a;
+        margin: 48px;
+        line-height: 1.8;
+      }
+      h1 {
+        font-size: 28px;
+        margin: 0 0 8px;
+      }
+      .meta {
+        color: #555;
+        font-size: 13px;
+        margin-bottom: 24px;
+      }
+      h2 {
+        font-size: 16px;
+        border-bottom: 1px solid #ddd;
+        padding-bottom: 4px;
+        margin-top: 24px;
+      }
+      p, li {
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>نمونه رزومه — رزومه‌یار</h1>
+    <p class="meta">این یک PDF آزمایشی برای بررسی نمایش راست‌به‌چپ فارسی است.</p>
+    <h2>درباره</h2>
+    <p>سلام. این متن باید از راست به چپ دیده شود و حروف فارسی به‌درستی به هم بچسبند.</p>
+    <h2>مهارت‌ها</h2>
+    <ul>
+      <li>پایتون و FastAPI</li>
+      <li>تولید PDF با WeasyPrint</li>
+    </ul>
+  </body>
+</html>

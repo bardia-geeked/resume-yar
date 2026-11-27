@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ dir }}">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: Vazirmatn;
+        src: url("file://{{ font_path }}");
+      }
+      body {
+        font-family: Vazirmatn, sans-serif;
+        direction: {{ dir }};
+        text-align: {{ align }};
+        color: #1a1a1a;
+        margin: 48px;
+        line-height: 1.7;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 4px;
+      }
+      .headline {
+        color: #444;
+        font-size: 14px;
+        margin: 0 0 16px;
+      }
+      h2 {
+        font-size: 15px;
+        border-bottom: 1px solid #ddd;
+        padding-bottom: 4px;
+        margin-top: 22px;
+      }
+      p, li {
+        font-size: 13px;
+      }
+      .skills {
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>{{ full_name }}</h1>
+    <p class="headline">{{ headline }}</p>
+    {{ summary_block }}
+    {{ skills_block }}
+    {{ sections_block }}
+  </body>
+</html>

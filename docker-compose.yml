@@ -1,0 +1,70 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-resumeyar}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-resumeyar}
+      POSTGRES_DB: ${POSTGRES_DB:-resumeyar}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-resumeyar} -d ${POSTGRES_DB:-resumeyar}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-resumeyar}:${POSTGRES_PASSWORD:-resumeyar}@db:5432/${POSTGRES_DB:-resumeyar}
+      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-string}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_EXPIRE_HOURS: ${JWT_EXPIRE_HOURS:-24}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      USER_LLM_API_KEY: ${USER_LLM_API_KEY:-}
+      USER_LLM_BASE_URL: ${USER_LLM_BASE_URL:-}
+      USER_LLM_MODEL: ${USER_LLM_MODEL:-}
+      USER_LLM_MODEL_STRONG: ${USER_LLM_MODEL_STRONG:-}
+      DAILY_COST_CAP_USD: ${DAILY_COST_CAP_USD:-1.00}
+      RATE_LIMIT_PER_HOUR: ${RATE_LIMIT_PER_HOUR:-20}
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    environment:
+      VITE_API_PROXY_TARGET: http://api:8000
+    depends_on:
+      - api
+    expose:
+      - "5173"
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - web
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

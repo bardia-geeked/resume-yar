@@ -1,0 +1,254 @@
+import { FormEvent, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import Layout from "@/components/Layout";
+import { Empty, ErrorBox, PageLoading, StatusBox } from "@/components/Status";
+import { ApiError, api, clearToken, getToken } from "@/lib/api";
+import { postSse } from "@/lib/sse";
+
+type Skill = { name: string; evidence_ids: string[]; note?: string | null };
+type Evidence = {
+  id: string;
+  kind: string;
+  title: string;
+  description: string;
+  url?: string | null;
+  skills_demonstrated: string[];
+  source: string;
+};
+type ProfileData = {
+  full_name?: string | null;
+  headline?: string | null;
+  github_username?: string | null;
+  skills: Skill[];
+  evidence: Evidence[];
+  gaps_mentioned: string[];
+  open_questions: string[];
+  interview_complete: boolean;
+  question_count: number;
+};
+type ChatMsg = { role: string; content: string };
+type RunStep = { node: string; message: string };
+type Run = { id: number; kind: string; status: string; steps: RunStep[] };
+
+const KIND_FA: Record<string, string> = {
+  project: "پروژه",
+  job: "شغل",
+  education: "تحصیل",
+  github_repo: "مخزن گیت‌هاب",
+  link: "لینک",
+};
+const SOURCE_FA: Record<string, string> = {
+  pdf: "رزومه",
+  interview: "مصاحبه",
+  github: "گیت‌هاب",
+};
+
+export default function Profile() {
+  const navigate = useNavigate();
+  const [profile, setProfile] = useState<ProfileData | null>(null);
+  const [chat, setChat] = useState<ChatMsg[]>([]);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [github, setGithub] = useState("");
+  const [answer, setAnswer] = useState("");
+
+  async function refresh() {
+    const [p, c, r] = await Promise.all([
+      api<ProfileData>("/api/profile"),
+      api<ChatMsg[]>("/api/profile/interview"),
+      api<Run[]>("/api/profile/runs"),
+    ]);
+    setProfile(p);
+    setChat(c);
+    setRuns(r);
+  }
+
+  useEffect(() => {
+    if (!getToken()) {
+      navigate("/login");
+      return;
+    }
+    refresh()
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) {
+          clearToken();
+          navigate("/login");
+          return;
+        }
+        setError(err instanceof ApiError ? err.message : "بارگذاری ناموفق بود");
+      })
+      .finally(() => setLoading(false));
+  }, [navigate]);
+
+  async function runSse(path: string, init: RequestInit) {
+    setBusy(true);
+    setError("");
+    setStatus("عامل شروع به کار کرد…");
+    await postSse(path, init, {
+      onProgress: (d) => setStatus(d.message),
+      onDone: async () => {
+        setStatus("انجام شد.");
+        await refresh();
+      },
+      onError: (detail) => setError(detail),
+    });
+    setBusy(false);
+  }
+
+  async function onPdf(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const input = e.currentTarget.elements.namedItem("resume") as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) {
+      setError("یک فایل PDF انتخاب کنید");
+      return;
+    }
+    const body = new FormData();
+    body.append("file", file);
+    await runSse("/api/profile/pdf", { method: "POST", body });
+  }
+
+  async function onGithub(e: FormEvent) {
+    e.preventDefault();
+    await runSse("/api/profile/github", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: github.trim() }),
+    });
+  }
+
+  async function onInterview(e: FormEvent) {
+    e.preventDefault();
+    const message = answer.trim();
+    setAnswer("");
+    await runSse("/api/profile/interview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: message || null }),
+    });
+  }
+
+  if (loading) return <PageLoading />;
+
+  return (
+    <Layout>
+      <h1 className="text-2xl font-bold mb-1">پروفایل شواهد</h1>
+      <p className="text-sm text-stone-500 mb-6">فقط مهارت‌هایی ثبت می‌شوند که مدرک داشته باشند.</p>
+      <ErrorBox message={error} />
+      <StatusBox message={status} />
+
+      <div className="grid gap-4 md:grid-cols-2 mb-6">
+        <form onSubmit={onPdf} className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3">
+          <h2 className="font-semibold">آپلود رزومه PDF</h2>
+          <input name="resume" type="file" accept="application/pdf" className="block w-full text-sm" />
+          <button disabled={busy} className="rounded-lg bg-stone-900 text-white px-4 py-2 text-sm disabled:opacity-50">
+            استخراج شواهد
+          </button>
+        </form>
+        <form onSubmit={onGithub} className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3">
+          <h2 className="font-semibold">گیت‌هاب</h2>
+          <input
+            dir="ltr"
+            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-left"
+            placeholder="username"
+            value={github}
+            onChange={(e) => setGithub(e.target.value)}
+          />
+          <button disabled={busy || !github.trim()} className="rounded-lg bg-stone-900 text-white px-4 py-2 text-sm disabled:opacity-50">
+            افزودن شواهد
+          </button>
+        </form>
+      </div>
+
+      <section className="bg-white border border-stone-200 rounded-2xl p-5 mb-6 space-y-3">
+        <h2 className="font-semibold">مصاحبه عامل</h2>
+        <div className="space-y-2 max-h-72 overflow-y-auto">
+          {chat.length === 0 && <Empty>هنوز سؤالی پرسیده نشده. شروع کنید.</Empty>}
+          {chat.map((m, i) => (
+            <div
+              key={i}
+              className={`text-sm rounded-xl px-3 py-2 ${m.role === "user" ? "bg-stone-900 text-white mr-8" : "bg-stone-100 ml-8"}`}
+            >
+              {m.content}
+            </div>
+          ))}
+        </div>
+        {!profile?.interview_complete ? (
+          <form onSubmit={onInterview} className="flex gap-2">
+            <input
+              className="flex-1 rounded-lg border border-stone-300 px-3 py-2"
+              placeholder={chat.length ? "پاسخ شما…" : "برای شروع خالی بگذارید یا یک پروژه بنویسید"}
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+              disabled={busy}
+            />
+            <button disabled={busy} className="rounded-lg bg-stone-900 text-white px-4 py-2 text-sm disabled:opacity-50">
+              {chat.length ? "ارسال" : "شروع"}
+            </button>
+          </form>
+        ) : (
+          <p className="text-sm text-stone-500">مصاحبه تمام شد.</p>
+        )}
+      </section>
+
+      <section className="bg-white border border-stone-200 rounded-2xl p-5 mb-6 space-y-4">
+        <h2 className="font-semibold">شواهد ذخیره‌شده</h2>
+        {!profile?.evidence.length && <Empty>هنوز شاهدی ثبت نشده.</Empty>}
+        {profile?.full_name && <p className="text-sm">نام: {profile.full_name}</p>}
+        {profile?.github_username && (
+          <p className="text-sm" dir="ltr">
+            GitHub: {profile.github_username}
+          </p>
+        )}
+        {profile?.skills.length ? (
+          <div>
+            <h3 className="text-sm font-medium mb-2">مهارت‌های مستند</h3>
+            <ul className="flex flex-wrap gap-2">
+              {profile.skills.map((s) => (
+                <li key={s.name} className="text-xs bg-stone-100 rounded-full px-3 py-1">
+                  {s.name}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <ul className="space-y-3">
+          {profile?.evidence.map((e) => (
+            <li key={e.id} className="border border-stone-100 rounded-xl p-3">
+              <p className="font-medium">{e.title}</p>
+              <p className="text-xs text-stone-500">
+                {KIND_FA[e.kind] || e.kind} · {SOURCE_FA[e.source] || e.source}
+              </p>
+              {e.description && <p className="text-sm mt-1">{e.description}</p>}
+              {e.url && (
+                <a className="text-xs underline" href={e.url} target="_blank" rel="noreferrer" dir="ltr">
+                  {e.url}
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3">
+        <h2 className="font-semibold">کارهای عامل</h2>
+        {runs.length === 0 && <Empty>هنوز اجرایی ثبت نشده.</Empty>}
+        {runs.map((run) => (
+          <div key={run.id} className="text-sm border-t border-stone-100 pt-3">
+            <p className="font-medium">
+              {run.kind} — {run.status}
+            </p>
+            <ul className="mt-1 space-y-1 text-stone-600">
+              {run.steps.map((s, i) => (
+                <li key={i}>{s.message}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+    </Layout>
+  );
+}

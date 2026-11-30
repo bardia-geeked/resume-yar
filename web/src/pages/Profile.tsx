@@ -135,6 +135,20 @@ export default function Profile() {
     });
   }
 
+  async function onClearRuns() {
+    setBusy(true);
+    setError("");
+    try {
+      await api<void>("/api/profile/runs", { method: "DELETE" });
+      setRuns([]);
+      setStatus("تاریخچه کارهای عامل پاک شد.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "پاک کردن تاریخچه ناموفق بود");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (loading) return <PageLoading />;
 
   return (
@@ -239,7 +253,19 @@ export default function Profile() {
       </section>
 
       <section className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3">
-        <h2 className="font-semibold">کارهای عامل</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-semibold">کارهای عامل</h2>
+          {runs.length > 0 && (
+            <button
+              type="button"
+              onClick={onClearRuns}
+              disabled={busy}
+              className="text-xs text-red-600 hover:text-red-800 border border-red-200 rounded-lg px-2.5 py-1 hover:bg-red-50 disabled:opacity-50"
+            >
+              پاک کردن تاریخچه
+            </button>
+          )}
+        </div>
         {runs.length === 0 && <Empty>هنوز اجرایی ثبت نشده.</Empty>}
         {runs.map((run) => (
           <div key={run.id} className="text-sm border-t border-stone-100 pt-3">

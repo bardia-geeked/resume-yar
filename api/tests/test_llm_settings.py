@@ -158,3 +158,84 @@ def test_llm_test_endpoint(client):
     assert res.json()["ok"] is True
     assert res.json()["model"] == "gpt-4o-mini"
     openai_cls.assert_called_once()
+
+
+def test_streaming_run_agent_preserves_user_llm_settings(client):
+    token = _auth(client, "stream@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    client.put(
+        "/api/settings/llm",
+        headers=headers,
+        json={
+            "api_key": "sk-stream-user-key-5555",
+            "base_url": "https://openrouter.ai/api/v1",
+            "model": "openai/gpt-4o-mini",
+        },
+    )
+
+    from app.database import SessionLocal
+    from app.models.profile import EvidenceProfileRow
+    from app.schemas.profile import EvidenceItem, EvidenceProfile, SkillClaim
+    from app.services.auth import decode_access_token
+
+    user_id = int(decode_access_token(token)["sub"])
+    db = SessionLocal()
+    try:
+        prof = EvidenceProfile(
+            skills=[SkillClaim(name="Python", evidence_ids=["e1"])],
+            evidence=[
+                EvidenceItem(
+                    id="e1",
+                    kind="project",
+                    title="API",
+                    description="FastAPI project",
+                    skills_demonstrated=["Python"],
+                    source="pdf",
+                )
+            ],
+        )
+        db.add(EvidenceProfileRow(user_id=user_id, profile_json=prof.model_dump()))
+        db.commit()
+    finally:
+        db.close()
+
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.side_effect = [
+        SimpleNamespace(
+            usage=SimpleNamespace(prompt_tokens=10, completion_tokens=5),
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content='{"title":"Python Dev","seniority":"junior","must_haves":["Python"],"nice_to_haves":[],"red_flags":[],"summary":"ok"}'
+                    )
+                )
+            ],
+        ),
+        SimpleNamespace(
+            usage=SimpleNamespace(prompt_tokens=10, completion_tokens=5),
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content='{"provable":[{"requirement":"Python","reason":"API","evidence_ids":["e1"]}],"reword":[],"gaps":[],"fit":{"verdict":"fit","score":90,"reasons":["ok"]}}'
+                    )
+                )
+            ],
+        ),
+    ]
+
+    with (
+        patch("app.services.llm.OpenAI", return_value=mock_client) as openai_cls,
+        patch("app.routers.jobs.match_graph.invoke", return_value={}),
+    ):
+        res = client.post(
+            "/api/jobs",
+            headers=headers,
+            json={"text": "Looking for a Python backend developer with FastAPI experience."},
+        )
+
+    assert res.status_code == 200
+    assert "event: done" in res.text
+    openai_cls.assert_called_with(
+        api_key="sk-stream-user-key-5555",
+        base_url="https://openrouter.ai/api/v1",
+    )

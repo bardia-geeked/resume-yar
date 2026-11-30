@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.agent.ingest import ingest_graph, node_extract_and_save, node_fetch_github, node_interview, node_parse_pdf
@@ -63,6 +63,15 @@ def list_runs(user: User = Depends(get_current_user), db: Session = Depends(get_
             }
         )
     return out
+
+
+@router.delete("/runs", status_code=status.HTTP_204_NO_CONTENT)
+def clear_runs(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    run_ids = select(AgentRun.id).where(AgentRun.user_id == user.id)
+    db.execute(delete(AgentStep).where(AgentStep.run_id.in_(run_ids)))
+    db.execute(delete(AgentRun).where(AgentRun.user_id == user.id))
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/interview")

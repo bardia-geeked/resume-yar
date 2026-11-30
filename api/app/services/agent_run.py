@@ -20,6 +20,8 @@ def run_agent(user_id: int, kind: str, work) -> Iterator[str]:
         run = start_run(db, user_id, kind)
         state = {"user_id": user_id, "run_id": run.id, "progress": []}
         yield sse_event("progress", {"message": "عامل شروع به کار کرد…", "run_id": run.id})
+        # Starlette resumes sync generators across separate anyio threadpool calls per yield.
+        current_user_id.set(user_id)
         result = work(db, state)
         finish_run(db, run, "done")
         payload = {"run_id": run.id}

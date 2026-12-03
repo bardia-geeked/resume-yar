@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-from app.schemas.profile import EvidenceItem, EvidenceProfile, ExtractedBundle, SkillClaim
+from app.schemas.profile import EvidenceItem, EvidenceProfile, ExtractedBundle, InterviewEvaluation, SkillClaim
 from app.services.pdf import render_sample_pdf
 
 
@@ -132,3 +132,46 @@ def test_interview_streams_done_and_persists_messages(client):
     history = client.get("/api/profile/interview", headers=headers).json()
     assert [m["role"] for m in history] == ["user", "assistant"]
     assert history[1]["content"] == "چند کاربر همزمان داشت؟"
+
+
+def test_interview_completion_generates_evaluation_and_score(client):
+    token = _auth(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    reply = ExtractedBundle(
+        profile=EvidenceProfile(
+            evidence=[
+                EvidenceItem(
+                    id="i1",
+                    kind="project",
+                    title="Shop API",
+                    description="Built with FastAPI and Postgres",
+                    skills_demonstrated=["FastAPI", "PostgreSQL"],
+                    source="interview",
+                )
+            ]
+        ),
+        next_question=None,
+        interview_complete=True,
+    )
+    evaluation = InterviewEvaluation(
+        score=8,
+        strong_points=["توضیح دقیق معماری FastAPI"],
+        weak_points=["ذکر نشدن معیارهای کارایی"],
+        suggestions=["افزودن لینک گیت‌هاب پروژه"],
+        summary="عملکرد خوب با شواهد فنی مشخص.",
+    )
+    with patch("app.agent.ingest.structured_complete", side_effect=[reply, evaluation]):
+        res = client.post(
+            "/api/profile/interview",
+            headers=headers,
+            json={"message": "یک API فروشگاهی با FastAPI و PostgreSQL ساختم"},
+        )
+    assert res.status_code == 200
+    assert "event: done" in res.text
+    profile = client.get("/api/profile", headers=headers).json()
+    assert profile["interview_complete"] is True
+    ev = profile["interview_evaluation"]
+    assert ev["score"] == 8
+    assert ev["strong_points"] == ["توضیح دقیق معماری FastAPI"]
+    assert ev["weak_points"] == ["ذکر نشدن معیارهای کارایی"]
+    assert ev["suggestions"] == ["افزودن لینک گیت‌هاب پروژه"]

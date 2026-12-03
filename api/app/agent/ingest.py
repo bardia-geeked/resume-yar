@@ -4,7 +4,7 @@ from langgraph.graph import END, START, StateGraph
 from sqlalchemy.orm import Session
 
 from app.agent.state import IngestState
-from app.schemas.profile import EvidenceItem, EvidenceProfile, ExtractedBundle
+from app.schemas.profile import EvidenceItem, EvidenceProfile, ExtractedBundle, InterviewEvaluation
 from app.services.agent_log import add_step
 from app.services.evidence import derive_skills, github_username_ok, merge_profiles, sanitize_urls
 from app.services.llm import structured_complete
@@ -127,6 +127,30 @@ def node_extract_and_save(state: IngestState, db: Session) -> IngestState:
     return state
 
 
+def _evaluate_interview(history: list[dict], user_message: str, profile: EvidenceProfile) -> InterviewEvaluation:
+    transcript = list(history[-12:])
+    if user_message:
+        transcript.append({"role": "user", "content": user_message})
+    ev = structured_complete(
+        InterviewEvaluation,
+        system=(
+            "Evaluate the candidate's interview responses in Persian. "
+            "Give an honest integer score from 0 to 10 based on how clearly and concretely they demonstrated skills, "
+            "projects, measurable outcomes, and verifiable details. "
+            "Provide strong_points (list of concrete strengths), weak_points (list of missing details or gaps), "
+            "suggestions (list of actionable improvements), and a concise summary in Persian. "
+            "Base everything strictly on the transcript and extracted evidence."
+        ),
+        user=json.dumps(
+            {"transcript": transcript, "profile": profile.model_dump()},
+            ensure_ascii=False,
+        )[:14000],
+        strong=False,
+    )
+    score = max(0, min(10, int(ev.score)))
+    return ev.model_copy(update={"score": score})
+
+
 def node_interview(state: IngestState, db: Session) -> tuple[IngestState, str, bool]:
     user_id = state["user_id"]
     current = load_profile(db, user_id)
@@ -173,6 +197,9 @@ def node_interview(state: IngestState, db: Session) -> tuple[IngestState, str, b
     merged.interview_complete = incoming.interview_complete
     if incoming.interview_complete:
         merged.open_questions = []
+        if merged.interview_evaluation is None:
+            _progress(state, db, "ingest_profile", "در حال ارزیابی و نمره‌دهی مصاحبه…")
+            merged.interview_evaluation = _evaluate_interview(history, user_message, merged)
     save_evidence(db, user_id, merged)
     question = None if merged.interview_complete else (bundle.next_question or "یک پروژه مشخص را با ابزارها و نتیجه آن توضیح دهید.")
     complete = merged.interview_complete

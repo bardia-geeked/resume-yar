@@ -16,6 +16,13 @@ type Evidence = {
   skills_demonstrated: string[];
   source: string;
 };
+type InterviewEvaluation = {
+  score: number;
+  strong_points: string[];
+  weak_points: string[];
+  suggestions: string[];
+  summary: string;
+};
 type ProfileData = {
   full_name?: string | null;
   headline?: string | null;
@@ -26,6 +33,7 @@ type ProfileData = {
   open_questions: string[];
   interview_complete: boolean;
   question_count: number;
+  interview_evaluation?: InterviewEvaluation | null;
 };
 type ChatMsg = { role: string; content: string };
 type RunStep = { node: string; message: string; created_at?: string | null };
@@ -221,7 +229,53 @@ export default function Profile() {
             </button>
           </form>
         ) : (
-          <p className="text-sm text-stone-500">مصاحبه تمام شد.</p>
+          <div className="space-y-3 pt-2 border-t border-stone-100">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm text-stone-500">مصاحبه تمام شد.</p>
+              {profile.interview_evaluation && (
+                <span className="text-sm font-bold rounded-full bg-stone-900 text-white px-3 py-1">
+                  نمره مصاحبه: {profile.interview_evaluation.score} از ۱۰
+                </span>
+              )}
+            </div>
+            {profile.interview_evaluation && (
+              <div className="space-y-3 text-sm">
+                {profile.interview_evaluation.summary && (
+                  <p className="text-stone-700">{profile.interview_evaluation.summary}</p>
+                )}
+                {profile.interview_evaluation.strong_points.length > 0 && (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1">
+                    <p className="font-semibold text-emerald-900">نقاط قوت</p>
+                    <ul className="list-disc pr-5 text-emerald-800 space-y-1">
+                      {profile.interview_evaluation.strong_points.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {profile.interview_evaluation.weak_points.length > 0 && (
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-1">
+                    <p className="font-semibold text-amber-900">نقاط ضعف</p>
+                    <ul className="list-disc pr-5 text-amber-800 space-y-1">
+                      {profile.interview_evaluation.weak_points.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {profile.interview_evaluation.suggestions.length > 0 && (
+                  <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-1">
+                    <p className="font-semibold text-stone-900">پیشنهادها</p>
+                    <ul className="list-disc pr-5 text-stone-700 space-y-1">
+                      {profile.interview_evaluation.suggestions.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         )}
       </section>
 

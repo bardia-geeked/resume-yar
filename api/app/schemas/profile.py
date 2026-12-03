@@ -19,6 +19,14 @@ class SkillClaim(BaseModel):
     note: str | None = None
 
 
+class InterviewEvaluation(BaseModel):
+    score: int = Field(ge=0, le=10)
+    strong_points: list[str] = Field(default_factory=list)
+    weak_points: list[str] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
+    summary: str = ""
+
+
 class EvidenceProfile(BaseModel):
     full_name: str | None = None
     headline: str | None = None
@@ -29,6 +37,7 @@ class EvidenceProfile(BaseModel):
     open_questions: list[str] = Field(default_factory=list)
     interview_complete: bool = False
     question_count: int = 0
+    interview_evaluation: InterviewEvaluation | None = None
 
     @field_validator("skills")
     @classmethod

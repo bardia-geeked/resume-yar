@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { Empty, ErrorBox, LlmNotice, PageLoading, StatusBox } from "@/components/Status";
@@ -56,6 +56,11 @@ export default function Profile() {
   const [busy, setBusy] = useState(false);
   const [github, setGithub] = useState("");
   const [answer, setAnswer] = useState("");
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [chat]);
 
   async function refresh() {
     const [p, c, r, l] = await Promise.all([
@@ -97,7 +102,10 @@ export default function Profile() {
         setStatus("انجام شد.");
         await refresh();
       },
-      onError: (detail) => setError(detail),
+      onError: async (detail) => {
+        setError(detail);
+        await refresh().catch(() => {});
+      },
     });
     setBusy(false);
   }
@@ -128,6 +136,9 @@ export default function Profile() {
     e.preventDefault();
     const message = answer.trim();
     setAnswer("");
+    if (message) {
+      setChat((prev) => [...prev, { role: "user", content: message }]);
+    }
     await runSse("/api/profile/interview", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -194,6 +205,7 @@ export default function Profile() {
               {m.content}
             </div>
           ))}
+          <div ref={chatEndRef} />
         </div>
         {!profile?.interview_complete ? (
           <form onSubmit={onInterview} className="flex gap-2">

@@ -99,3 +99,36 @@ def test_clear_runs_only_deletes_current_user(client):
     assert del_res.status_code == 204
     assert client.get("/api/profile/runs", headers=headers_a).json() == []
     assert len(client.get("/api/profile/runs", headers=headers_b).json()) == 1
+
+
+def test_interview_streams_done_and_persists_messages(client):
+    token = _auth(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    reply = ExtractedBundle(
+        profile=EvidenceProfile(
+            evidence=[
+                EvidenceItem(
+                    id="i1",
+                    kind="project",
+                    title="Shop API",
+                    description="Built with FastAPI",
+                    skills_demonstrated=["FastAPI"],
+                    source="interview",
+                )
+            ]
+        ),
+        next_question="چند کاربر همزمان داشت؟",
+        interview_complete=False,
+    )
+    with patch("app.agent.ingest.structured_complete", return_value=reply):
+        res = client.post(
+            "/api/profile/interview",
+            headers=headers,
+            json={"message": "یک API با FastAPI ساختم"},
+        )
+    assert res.status_code == 200
+    assert "event: done" in res.text
+    assert "چند کاربر همزمان داشت؟" in res.text
+    history = client.get("/api/profile/interview", headers=headers).json()
+    assert [m["role"] for m in history] == ["user", "assistant"]
+    assert history[1]["content"] == "چند کاربر همزمان داشت؟"

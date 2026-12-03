@@ -25,24 +25,35 @@ export async function postSse(path: string, init: RequestInit, handlers: SseHand
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buf = "";
+
+  async function processBlock(block: string) {
+    let event = "message";
+    let dataLine = "";
+    for (const line of block.split("\n")) {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      if (line.startsWith("data:")) dataLine += line.slice(5).trim();
+    }
+    if (!dataLine) return;
+    const data = JSON.parse(dataLine);
+    if (event === "progress") await handlers.onProgress?.(data);
+    else if (event === "done") await handlers.onDone?.(data);
+    else if (event === "error") await handlers.onError?.(data.detail || "خطای عامل");
+  }
+
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
-    buf += decoder.decode(value, { stream: true });
+    buf += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
     const parts = buf.split("\n\n");
     buf = parts.pop() || "";
     for (const block of parts) {
-      let event = "message";
-      let dataLine = "";
-      for (const line of block.split("\n")) {
-        if (line.startsWith("event:")) event = line.slice(6).trim();
-        if (line.startsWith("data:")) dataLine += line.slice(5).trim();
-      }
-      if (!dataLine) continue;
-      const data = JSON.parse(dataLine);
-      if (event === "progress") handlers.onProgress?.(data);
-      else if (event === "done") handlers.onDone?.(data);
-      else if (event === "error") handlers.onError?.(data.detail || "خطای عامل");
+      await processBlock(block);
+    }
+  }
+  buf += decoder.decode().replace(/\r\n/g, "\n");
+  if (buf.trim()) {
+    for (const block of buf.split("\n\n")) {
+      if (block.trim()) await processBlock(block);
     }
   }
 }

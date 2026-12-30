@@ -8,6 +8,18 @@ Evidence-backed resume tailoring for a single job ad. The agent gathers only ver
 
 ---
 
+## Screenshots
+
+| Dashboard (`/`) | Evidence Profile & Interview (`/profile`) |
+| --- | --- |
+| ![Dashboard](docs/screenshots/home.png) | ![Profile](docs/screenshots/profile.png) |
+
+| Job Analysis & Match (`/job`) | LLM Settings (`/settings`) |
+| --- | --- |
+| ![Job Analysis](docs/screenshots/job.png) | ![LLM Settings](docs/screenshots/settings.png) |
+
+---
+
 ## Stack
 
 | Layer | Technology |

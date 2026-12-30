@@ -175,3 +175,90 @@ def test_interview_completion_generates_evaluation_and_score(client):
     assert ev["strong_points"] == ["توضیح دقیق معماری FastAPI"]
     assert ev["weak_points"] == ["ذکر نشدن معیارهای کارایی"]
     assert ev["suggestions"] == ["افزودن لینک گیت‌هاب پروژه"]
+
+
+def test_job_specific_interview_and_delete_job(client):
+    from app.database import SessionLocal
+    from app.models.job import JobAd
+    from app.services.auth import decode_access_token
+
+    token = _auth(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    user_id = int(decode_access_token(token)["sub"])
+
+    db = SessionLocal()
+    try:
+        job = JobAd(user_id=user_id, text="Backend Python Engineer with FastAPI", analysis_json={"title": "Backend Python"})
+        db.add(job)
+        db.commit()
+        db.refresh(job)
+        job_id = job.id
+    finally:
+        db.close()
+
+    reply = ExtractedBundle(
+        profile=EvidenceProfile(
+            evidence=[
+                EvidenceItem(
+                    id="j1",
+                    kind="project",
+                    title="FastAPI Service",
+                    description="Production API",
+                    skills_demonstrated=["FastAPI"],
+                    source="interview",
+                )
+            ]
+        ),
+        next_question="آیا تست خودکار هم نوشته‌اید؟",
+        interview_complete=False,
+    )
+    with patch("app.agent.ingest.structured_complete", return_value=reply):
+        res = client.post(
+            "/api/profile/interview",
+            headers=headers,
+            json={"message": "سرویس FastAPI ساختم", "job_id": job_id},
+        )
+    assert res.status_code == 200
+    assert "event: done" in res.text
+
+    # General interview remains empty while job-specific interview has the conversation
+    assert client.get("/api/profile/interview", headers=headers).json() == []
+    job_chat = client.get(f"/api/profile/interview?job_id={job_id}", headers=headers).json()
+    assert [m["role"] for m in job_chat] == ["user", "assistant"]
+
+    profile = client.get("/api/profile", headers=headers).json()
+    assert profile["interview_complete"] is False
+    assert str(job_id) in profile["job_interviews"]
+    assert profile["job_interviews"][str(job_id)]["question_count"] == 1
+
+    # Deleting the job ad removes the ad and its interview messages
+    del_res = client.delete(f"/api/jobs/{job_id}", headers=headers)
+    assert del_res.status_code == 204
+    assert client.get(f"/api/jobs/{job_id}", headers=headers).status_code == 404
+    assert client.get(f"/api/profile/interview?job_id={job_id}", headers=headers).json() == []
+
+
+def test_start_interview_always_asks_question_first(client):
+    token = _auth(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    # Even if LLM returns interview_complete=True on empty start message, server must ask first question
+    premature = ExtractedBundle(
+        profile=EvidenceProfile(),
+        next_question="مهم‌ترین پروژه بک‌اندی که پیاده‌سازی کرده‌اید چیست؟",
+        interview_complete=True,
+    )
+    with patch("app.agent.ingest.structured_complete", return_value=premature):
+        res = client.post(
+            "/api/profile/interview",
+            headers=headers,
+            json={"message": None},
+        )
+    assert res.status_code == 200
+    assert "event: done" in res.text
+    assert "مهم‌ترین پروژه بک‌اندی" in res.text
+    profile = client.get("/api/profile", headers=headers).json()
+    assert profile["interview_complete"] is False
+    assert profile["interview_evaluation"] is None
+    history = client.get("/api/profile/interview", headers=headers).json()
+    assert len(history) == 1
+    assert history[0]["role"] == "assistant"

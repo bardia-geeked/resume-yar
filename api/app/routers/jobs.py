@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response, StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.agent.match import match_graph, node_analyze_job_ad, node_match_and_classify, node_plan_gaps
@@ -47,6 +47,22 @@ def get_job(job_id: int, user: User = Depends(get_current_user), db: Session = D
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="آگهی پیدا نشد")
     profile = load_profile(db, user.id)
     return _dump_job(job, evidence_lookup(profile))
+
+
+@router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_job(job_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    job = db.get(JobAd, job_id)
+    if job is None or job.user_id != user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="آگهی پیدا نشد")
+    db.execute(
+        delete(InterviewMessage).where(
+            InterviewMessage.user_id == user.id,
+            InterviewMessage.job_id == job_id,
+        )
+    )
+    db.delete(job)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("")

@@ -12,6 +12,7 @@ class IngestState(TypedDict, total=False):
     history: list[dict]
     progress: list[str]
     job_id: int
+    job_context: dict
     analysis: dict
     match: dict
     plan: dict

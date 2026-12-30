@@ -27,6 +27,12 @@ class InterviewEvaluation(BaseModel):
     summary: str = ""
 
 
+class JobInterviewState(BaseModel):
+    interview_complete: bool = False
+    question_count: int = 0
+    interview_evaluation: InterviewEvaluation | None = None
+
+
 class EvidenceProfile(BaseModel):
     full_name: str | None = None
     headline: str | None = None
@@ -38,6 +44,7 @@ class EvidenceProfile(BaseModel):
     interview_complete: bool = False
     question_count: int = 0
     interview_evaluation: InterviewEvaluation | None = None
+    job_interviews: dict[str, JobInterviewState] = Field(default_factory=dict)
 
     @field_validator("skills")
     @classmethod
@@ -57,3 +64,4 @@ class GithubIngestRequest(BaseModel):
 
 class InterviewRequest(BaseModel):
     message: str | None = None
+    job_id: int | None = None

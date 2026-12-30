@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.agent.ingest import ingest_graph, node_extract_and_save, node_fetch_github, node_interview, node_parse_pdf
 from app.database import get_db
 from app.deps import get_current_user
+from app.models.job import JobAd
 from app.models.profile import AgentRun, AgentStep, InterviewMessage
 from app.models.user import User
 from app.schemas.profile import GithubIngestRequest, InterviewRequest
@@ -75,11 +76,26 @@ def clear_runs(user: User = Depends(get_current_user), db: Session = Depends(get
 
 
 @router.get("/interview")
-def interview_history(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    rows = db.scalars(
-        select(InterviewMessage).where(InterviewMessage.user_id == user.id).order_by(InterviewMessage.id)
-    ).all()
-    return [{"role": r.role, "content": r.content, "created_at": r.created_at.isoformat() if r.created_at else None} for r in rows]
+def interview_history(
+    job_id: int | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    stmt = select(InterviewMessage).where(InterviewMessage.user_id == user.id)
+    if job_id is not None:
+        stmt = stmt.where(InterviewMessage.job_id == job_id)
+    else:
+        stmt = stmt.where(InterviewMessage.job_id.is_(None))
+    rows = db.scalars(stmt.order_by(InterviewMessage.id)).all()
+    return [
+        {
+            "role": r.role,
+            "content": r.content,
+            "job_id": r.job_id,
+            "created_at": _iso_utc(r.created_at),
+        }
+        for r in rows
+    ]
 
 
 @router.post("/pdf")
@@ -124,23 +140,65 @@ def interview(
 ):
     def work(db, state):
         state["source"] = "interview"
-        history_rows = db.scalars(
-            select(InterviewMessage).where(InterviewMessage.user_id == user.id).order_by(InterviewMessage.id)
-        ).all()
+        job_id = body.job_id
+        if job_id is not None:
+            job = db.get(JobAd, job_id)
+            if job is None or job.user_id != user.id:
+                raise ValueError("آگهی پیدا نشد")
+            state["job_id"] = job.id
+            state["job_context"] = {
+                "title": (job.analysis_json or {}).get("title") if job.analysis_json else None,
+                "analysis": job.analysis_json,
+                "text": job.text[:4000],
+            }
+            history_stmt = select(InterviewMessage).where(
+                InterviewMessage.user_id == user.id,
+                InterviewMessage.job_id == job.id,
+            )
+        else:
+            history_stmt = select(InterviewMessage).where(
+                InterviewMessage.user_id == user.id,
+                InterviewMessage.job_id.is_(None),
+            )
+        history_rows = db.scalars(history_stmt.order_by(InterviewMessage.id)).all()
         state["history"] = [{"role": r.role, "content": r.content} for r in history_rows]
         state["user_message"] = (body.message or "").strip()
         if state["user_message"]:
-            db.add(InterviewMessage(user_id=user.id, role="user", content=state["user_message"], run_id=state["run_id"]))
+            db.add(
+                InterviewMessage(
+                    user_id=user.id,
+                    job_id=job_id,
+                    role="user",
+                    content=state["user_message"],
+                    run_id=state["run_id"],
+                )
+            )
             db.commit()
         _, question, complete = node_interview(state, db)
         if question and not complete:
-            db.add(InterviewMessage(user_id=user.id, role="assistant", content=question, run_id=state["run_id"]))
+            db.add(
+                InterviewMessage(
+                    user_id=user.id,
+                    job_id=job_id,
+                    role="assistant",
+                    content=question,
+                    run_id=state["run_id"],
+                )
+            )
             db.commit()
         elif complete:
             done_msg = "مصاحبه تمام شد. پروفایل شواهد به‌روز شد."
-            db.add(InterviewMessage(user_id=user.id, role="assistant", content=done_msg, run_id=state["run_id"]))
+            db.add(
+                InterviewMessage(
+                    user_id=user.id,
+                    job_id=job_id,
+                    role="assistant",
+                    content=done_msg,
+                    run_id=state["run_id"],
+                )
+            )
             db.commit()
             question = done_msg
-        return {"question": question, "interview_complete": complete}
+        return {"question": question, "interview_complete": complete, "job_id": job_id}
 
     return StreamingResponse(run_agent(user.id, "ingest_interview", _work_with_profile(user.id, work)), media_type="text/event-stream")
